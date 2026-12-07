@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Entry, EntryInput, EntryType, Row } from "@/lib/types";
-import { EVENTS, isGift, peopleStats, rs, today } from "@/lib/utils";
-import { C, DatePicker, EventDropdown, GET, GIVE, LINK, NOTE, Spinner, seg } from "./ui";
+import { EVENTS, allNames, norm, peopleStats, rs, suggestNames, today } from "@/lib/utils";
+import { C, DatePicker, EventDropdown, LINK, NameInput, NOTE, Spinner, seg } from "./ui";
 
 type FormRow = { name: string; amount: string; forWho: string };
 
@@ -33,11 +33,15 @@ export default function FormView({ initial, rows, busy, onSave, onCancel, onErro
     return [...EVENTS, ...Array.from(extra)];
   }, [rows, event]);
   const stats = useMemo(() => peopleStats(rows), [rows]);
+  const names = useMemo(() => allNames(rows), [rows]);
 
   const setRow = (i: number, k: keyof FormRow, v: string) => setPeople((p) => p.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
 
   async function submit() {
-    const list = people.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), amount: Number(r.amount) || 0, forWho: r.forWho.trim() }));
+    // Same person, same spelling: remove extra spaces and use the spelling you saved before.
+    const canon = new Map(names.map((n) => [norm(n), n]));
+    const clean = (s: string) => { const c = s.trim().replace(/\s+/g, " "); return canon.get(norm(c)) ?? c; };
+    const list = people.filter((r) => r.name.trim()).map((r) => ({ name: clean(r.name), amount: Number(r.amount) || 0, forWho: r.forWho.trim().replace(/\s+/g, " ") }));
     if (!list.length) return onError("Please enter at least one name.");
     if (!list.some((p) => p.amount > 0) && !item.trim()) return onError("Please enter an amount or a gift item.");
     await onSave({ type, event, title: title.trim(), date, item: item.trim(), note: note.trim(), people: list });
@@ -56,17 +60,29 @@ export default function FormView({ initial, rows, busy, onSave, onCancel, onErro
       <label className={C.lbl}>{g ? "Who did you give to?" : "Who gave to you?"} <span className="font-normal text-slate-500">(each person gets their own receipt)</span></label>
       {people.map((r, i) => (
         <div key={i} className="mb-3"><div className="flex gap-2">
-          <input list="names" placeholder="Name" aria-label="Name" value={r.name} onChange={(e) => setRow(i, "name", e.target.value)} className={`${C.inp} flex-[2]`} />
+          <NameInput value={r.name} names={names} onChange={(v) => setRow(i, "name", v)} />
           <input type="number" inputMode="numeric" min="0" placeholder="Amount or value" aria-label="Amount or value" value={r.amount} onChange={(e) => setRow(i, "amount", e.target.value)} className={`${C.inp} flex-[1.2]`} />
           {people.length > 1 && <button aria-label="Remove person" onClick={() => setPeople((p) => p.filter((_, j) => j !== i))} className="px-2 text-2xl text-slate-400 hover:text-rose-500">×</button>}
         </div>
+        {(() => {
+          const sg = suggestNames(r.name, names);
+          if (sg.exact || !sg.similar.length) return null;
+          return (
+            <div className="mt-2 rounded-lg bg-sky-50 p-2 text-sm text-sky-900 dark:bg-sky-950/50 dark:text-sky-100">
+              Similar name already saved:{" "}
+              {sg.similar.slice(0, 2).map((n) => (
+                <button key={n} type="button" onClick={() => setRow(i, "name", n)} className="mr-2 font-semibold underline">{n}</button>
+              ))}
+              <br />Tap a name to use it. Keep your spelling if this is a different person.
+            </div>
+          );
+        })()}
         <input maxLength={40} placeholder="For (optional, such as groom or sarbala)" aria-label="For" value={r.forWho} onChange={(e) => setRow(i, "forWho", e.target.value)} className={`${C.inp} mt-2 !py-2 text-sm`} />
         </div>
       ))}
-      <datalist id="names">{Array.from(stats.values()).map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <button onClick={() => setPeople((p) => [...p, { name: "", amount: "", forWho: "" }])} className={`text-sm font-semibold ${LINK}`}>+ Add another person</button>
       {people.map((r, i) => {
-        const s = stats.get(r.name.trim().toLowerCase());
+        const s = stats.get(norm(r.name));
         if (!s) return null;
         const d = s.r - s.g;
         return (

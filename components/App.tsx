@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, driveApi, healthApi, peopleApi, type DriveStatus } from "@/lib/api";
 import type { Entry, EntryInput } from "@/lib/types";
-import { buildPeople, fmt, today, toRows } from "@/lib/utils";
+import { buildPeople, fmt, norm, today, toRows } from "@/lib/utils";
 import FormView from "./FormView";
 import HistoryView from "./HistoryView";
 import HomeView from "./HomeView";
@@ -143,7 +143,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
   async function rename(from: string, to: string): Promise<boolean> {
     setBusy("rename");
     try {
-      const fk = from.trim().toLowerCase(), tk = to.trim().toLowerCase();
+      const fk = norm(from), tk = norm(to);
       const merged = fk !== tk && buildPeople(rows).some((p) => p.key === tk);
       await peopleApi.rename(from, to);
       const [d, p] = await Promise.all([api.list(), peopleApi.profile()]);

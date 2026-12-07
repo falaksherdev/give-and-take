@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { fmt, today, type Tone } from "@/lib/utils";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { fmt, suggestNames, today, type Tone } from "@/lib/utils";
 
 export const GIVE = "text-rose-600 dark:text-rose-400";
 export const GET = "text-emerald-600 dark:text-emerald-400";
@@ -188,6 +188,37 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
             })}
           </div>
           <button type="button" onClick={() => { onChange(t); setOpen(false); }} className={`mt-2 w-full rounded-lg py-2 text-sm font-semibold ${GET} ${HOV}`}>Today</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A name box that shows names you used before as you type. Phone browsers do not support the
+// built-in list, so this one is drawn by the app.
+export function NameInput({ value, names, onChange }: { value: string; names: string[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useOutside(ref, () => setOpen(false));
+  const s = useMemo(() => suggestNames(value, names), [value, names]);
+  const typed = value.trim().replace(/\s+/g, " ");
+  const items = [...(s.exact && s.exact !== typed ? [s.exact] : []), ...s.matches, ...s.similar].slice(0, 6);
+  return (
+    <div className="relative min-w-0 flex-[2]" ref={ref}>
+      <input
+        value={value} placeholder="Name" aria-label="Name" autoComplete="off" autoCapitalize="words" spellCheck={false}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} className={C.inp}
+      />
+      {open && items.length > 0 && (
+        <div role="listbox" className="absolute inset-x-0 z-20 mt-1 max-h-60 min-w-[14rem] overflow-auto rounded-xl bg-white p-1 shadow-xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+          {items.map((n) => (
+            <button key={n} type="button" role="option" aria-selected={false}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(n); setOpen(false); }}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left ${HOV}`}>
+              <span className="min-w-0">{n}</span>
+              {s.similar.includes(n) && <span className="shrink-0 text-xs text-slate-400">similar</span>}
+            </button>
+          ))}
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Row } from "@/lib/types";
-import { buildPeople, eventTotals, fmt, GROUPS, rs, today } from "@/lib/utils";
+import { buildPeople, eventTotals, fmt, GROUPS, norm, rs, today } from "@/lib/utils";
 import { C, Empty, GET, GIVE, LINK, Modal, seg, Spinner, WARN } from "./ui";
 
 export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRename }: {
@@ -22,14 +22,14 @@ export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRena
 
   async function doRename() {
     if (!p || !ren?.trim()) return;
-    if (await onRename(p.name, ren.trim())) { setSel(ren.trim().toLowerCase()); setRen(null); }
+    if (await onRename(p.name, ren.trim())) { setSel(norm(ren)); setRen(null); }
   }
 
   if (p) {
     const d = p.r - p.g;
     const grp = groups[p.key];
     const t0 = today();
-    const loans = rows.filter((x) => x.event === "Loan" && x.date <= t0 && x.name.trim().toLowerCase() === p.key);
+    const loans = rows.filter((x) => x.event === "Loan" && x.date <= t0 && norm(x.name) === p.key);
     const line = (x: Row, amountClass: string, label: string, extra?: string) => (
       <button key={x.id + x.i} onClick={() => onOpen(x.id)} className="flex w-full items-start justify-between gap-3 border-t border-slate-100 py-3 text-left first:border-0 dark:border-slate-800">
         <span className="min-w-0">

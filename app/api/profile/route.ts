@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 import { badRequest, requireEmail, unauthorized } from "@/lib/session";
+import { norm } from "@/lib/utils";
 
 const GROUPS = ["Family", "Friend", "Neighbour", "Work"];
 type G = { key: string; group: string };
@@ -18,7 +19,7 @@ export async function PUT(req: Request) {
   const email = await requireEmail();
   if (!email) return unauthorized();
   const b = (await req.json().catch(() => null)) as { key?: unknown; group?: unknown } | null;
-  const key = typeof b?.key === "string" ? b.key.trim().toLowerCase().slice(0, 60) : "";
+  const key = typeof b?.key === "string" ? norm(b.key).slice(0, 60) : "";
   const group = typeof b?.group === "string" ? b.group : "";
   if (!key || (group && !GROUPS.includes(group))) return badRequest();
   const col = (await getDb()).collection<Profile>("profiles");

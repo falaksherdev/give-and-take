@@ -10,6 +10,8 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// Two names are the same person if they match after removing extra spaces and ignoring capital letters.
+export const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 export function toRows(entries: Entry[]): Row[] {
   return entries
@@ -41,7 +43,7 @@ export function loans(rows: Row[]) {
 export function peopleStats(rows: Row[]) {
   const m = new Map<string, { name: string; g: number; r: number }>();
   rows.filter(isGift).forEach((x) => {
-    const k = x.name.trim().toLowerCase();
+    const k = norm(x.name);
     const p = m.get(k) ?? { name: x.name, g: 0, r: 0 };
     if (x.type === "given") p.g += x.amount;
     else p.r += x.amount;
@@ -51,7 +53,7 @@ export function peopleStats(rows: Row[]) {
 }
 
 export function lastTime(rows: Row[], x: Row) {
-  const y = rows.find((z) => z.name.toLowerCase() === x.name.toLowerCase() && isGift(z));
+  const y = rows.find((z) => norm(z.name) === norm(x.name) && isGift(z));
   return y
     ? `Last time: you ${y.type === "given" ? "gave" : "received"} ${rs(y.amount)} (${y.title || y.event}, ${fmt(y.date)})`
     : "No earlier entries with this person";
@@ -72,7 +74,7 @@ export type PersonSummary = { key: string; name: string; g: number; r: number; r
 export function buildPeople(rows: Row[]): PersonSummary[] {
   const m = new Map<string, PersonSummary>();
   rows.filter(isGift).forEach((x) => {
-    const k = x.name.trim().toLowerCase();
+    const k = norm(x.name);
     const p = m.get(k) ?? { key: k, name: x.name, g: 0, r: 0, rows: [] };
     if (x.type === "given") p.g += x.amount;
     else p.r += x.amount;
@@ -89,9 +91,53 @@ export function eventTotals(rows: Row[]) {
     const o = m.get(k) ?? { name: k, date: x.date, g: 0, r: 0, people: new Set<string>() };
     if (x.type === "given") o.g += x.amount;
     else o.r += x.amount;
-    o.people.add(x.name.trim().toLowerCase());
+    o.people.add(norm(x.name));
     if (x.date > o.date) o.date = x.date;
     m.set(k, o);
   });
   return Array.from(m.values()).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function distance(a: string, b: string): number {
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const sorted = (s: string) => s.split(" ").sort().join(" ");
+
+// Every name you have used before (one spelling for each person).
+export function allNames(rows: Row[]): string[] {
+  const seen = new Map<string, string>();
+  rows.forEach((r) => {
+    const k = norm(r.name);
+    if (k && !seen.has(k)) seen.set(k, r.name.trim().replace(/\s+/g, " "));
+  });
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+}
+
+// While typing a name: which saved names match, and which ones look like a spelling mistake.
+export function suggestNames(query: string, names: string[]) {
+  const q = norm(query);
+  const none = { exact: null as string | null, matches: [] as string[], similar: [] as string[] };
+  if (!q) return none;
+  const exact = names.find((n) => norm(n) === q) ?? null;
+  const rest = names.filter((n) => norm(n) !== q);
+  const starts = rest.filter((n) => norm(n).split(" ").some((t) => t.startsWith(q)) || norm(n).startsWith(q));
+  const contains = rest.filter((n) => !starts.includes(n) && norm(n).includes(q));
+  const matches = [...starts, ...contains];
+  const limit = q.length >= 9 ? 3 : q.length >= 5 ? 2 : 1;
+  const similar = q.length < 3 ? [] : rest.filter((n) => {
+    if (matches.includes(n)) return false;
+    const m = norm(n);
+    return distance(q, m) <= limit || distance(sorted(q), sorted(m)) <= limit;
+  });
+  return { exact, matches, similar };
 }
