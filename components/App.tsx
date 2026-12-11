@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, driveApi, healthApi, peopleApi, type DriveStatus } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, backupApi, driveApi, healthApi, peopleApi, type DriveStatus } from "@/lib/api";
 import type { Entry, EntryInput } from "@/lib/types";
 import { buildPeople, fmt, norm, today, toRows } from "@/lib/utils";
 import FormView from "./FormView";
@@ -27,6 +27,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
   const [syncing, setSyncing] = useState<string[]>([]);
   const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [lastPing, setLastPing] = useState<string | null>(null);
+  const [restoreAsk, setRestoreAsk] = useState<"main" | "older" | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [view, setView] = useState<View>("home");
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -45,6 +46,15 @@ export default function App({ email, name, signOutAction }: { email: string; nam
     if (e instanceof Error && e.message === "Not signed in") { window.location.href = "/"; return; }
     toast("Something went wrong. Please try again.", "error");
   }, [toast]);
+
+  const backupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Saves a full copy of your data to Drive a few seconds after the last change.
+  const backupSoon = useCallback(() => {
+    if (backupTimer.current) clearTimeout(backupTimer.current);
+    backupTimer.current = setTimeout(() => {
+      backupApi.save().then((r) => setDrive((d) => (d ? { ...d, backupAt: r.savedAt } : d))).catch(() => undefined);
+    }, 4000);
+  }, []);
 
   const load = useCallback(() => {
     setState("loading");
@@ -72,6 +82,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       toast(editing ? "Entry updated" : "Entry saved");
       setEditing(null); setRec(e.id); setView("receipt"); window.scrollTo(0, 0);
       if (e.date <= today()) void driveSync(e.id);
+      backupSoon();
     } catch (err) { fail(err); } finally { setBusy(""); }
   }
   async function restore(id: string) {
@@ -81,6 +92,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       setEntries((l) => [...l, e]);
       toast("Entry restored");
       if (e.date <= today()) void driveSync(e.id, true);
+      backupSoon();
     } catch (err) { fail(err); }
   }
   async function confirmDelete() {
@@ -93,6 +105,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       setEntries((l) => l.filter((x) => x.id !== e.id));
       setTrash((t) => [{ ...e, deletedAt: new Date().toISOString() }, ...t]);
       setConfirmId(null); setRec(null); setView("history");
+      backupSoon();
       toast("Entry moved to trash", "delete", () => restore(e.id));
     } catch (err) { fail(err); } finally { setBusy(""); }
   }
@@ -104,6 +117,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       setEntries((l) => l.map((x) => (x.id === e.id ? e : x)));
       toast(e.paid ? "Loan marked as paid back" : "Loan marked as not paid back");
       if (e.date <= today()) void driveSync(e.id, true);
+      backupSoon();
     } catch (err) { fail(err); } finally { setBusy(""); }
   }
 
@@ -116,7 +130,11 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       if (e.sync === "synced") {
         if (!quiet) toast("Saved to Google Drive");
         if (!drive?.folderUrl) driveApi.status().then(setDrive).catch(() => undefined);
-      } else if (!quiet) toast("Could not save to Drive. Open the receipt to see why.", "error");
+        backupSoon();
+      } else {
+        if (/sign in again/i.test(e.syncError)) setDrive((d) => (d ? { ...d, connected: false } : d));
+        if (!quiet) toast("Could not save to Drive. Open the receipt to see why.", "error");
+      }
       return e.sync === "synced";
     } catch (err) {
       fail(err);
@@ -132,13 +150,14 @@ export default function App({ email, name, signOutAction }: { email: string; nam
     let ok = 0;
     for (const e of todo) if (await driveSync(e.id, true)) ok++;
     setBusy("");
+    backupSoon();
     toast(`${ok} of ${todo.length} saved to Google Drive`, ok === todo.length ? "success" : "error");
   }
 
   async function setGroup(key: string, group: string) {
     const before = groups;
     setGroups((g) => { const n = { ...g }; if (group) n[key] = group; else delete n[key]; return n; });
-    try { await peopleApi.setGroup(key, group); toast("Group updated"); } catch (err) { setGroups(before); fail(err); }
+    try { await peopleApi.setGroup(key, group); backupSoon(); toast("Group updated"); } catch (err) { setGroups(before); fail(err); }
   }
   async function rename(from: string, to: string): Promise<boolean> {
     setBusy("rename");
@@ -148,9 +167,33 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       await peopleApi.rename(from, to);
       const [d, p] = await Promise.all([api.list(), peopleApi.profile()]);
       setEntries(d.entries); setTrash(d.trash); setGroups(p.groups);
+      backupSoon();
       toast(merged ? "People merged" : "Name updated");
       return true;
     } catch (err) { fail(err); return false; } finally { setBusy(""); }
+  }
+
+  async function backupNow() {
+    setBusy("backup");
+    try {
+      const r = await backupApi.save();
+      setDrive((d) => (d ? { ...d, backupAt: r.savedAt } : d));
+      toast("Backup saved to Google Drive");
+    } catch (err) {
+      if (err instanceof Error && err.message !== "Not signed in") toast(err.message, "error"); else fail(err);
+    } finally { setBusy(""); }
+  }
+  async function doRestore() {
+    if (!restoreAsk) return;
+    setBusy("restore");
+    try {
+      const r = await backupApi.restore(restoreAsk);
+      setRestoreAsk(null);
+      if (r.added > 0) { load(); toast(`${r.added} ${r.added > 1 ? "entries" : "entry"} restored from your backup`); }
+      else toast("Nothing to restore. Everything is already in the app.", "info");
+    } catch (err) {
+      if (err instanceof Error && err.message !== "Not signed in") toast(err.message, "error"); else fail(err);
+    } finally { setBusy(""); }
   }
 
   const receipt = current ? (
@@ -198,6 +241,20 @@ export default function App({ email, name, signOutAction }: { email: string; nam
         )}
       </section>
       <section className={C.card}>
+        <h2 className="font-bold">Backup</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          A full copy of your data is saved to your Drive after every change, in the Give and Take folder (give-and-take-backup.json). If your database is ever lost, you can put everything back from it.
+        </p>
+        <p className="mt-2 text-sm font-medium">
+          {drive?.backupAt ? `Last backup: ${new Date(drive.backupAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : "No backup saved yet."}
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button onClick={backupNow} disabled={busy === "backup" || !drive?.connected} className={C.btn2}>{busy === "backup" && <Spinner />}Back up now</button>
+          <button onClick={() => setRestoreAsk("main")} disabled={!drive?.connected} className={C.btn2}>Restore</button>
+        </div>
+        <button onClick={() => setRestoreAsk("older")} disabled={!drive?.connected} className="mt-2 text-xs font-semibold text-slate-500 underline dark:text-slate-400">Restore from the older backup instead</button>
+      </section>
+      <section className={C.card}>
         <h2 className="font-bold">Database</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           A small job runs once a day so your free database never goes to sleep from inactivity.
@@ -237,9 +294,30 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       <div className="lg:pl-60">
         <div className="mx-auto max-w-md px-4 pb-28 pt-4 lg:max-w-5xl lg:pb-10 xl:max-w-6xl">
           <div className="mb-5"><h1 className="text-2xl font-bold tracking-tight">{view === "add" && editing ? "Edit entry" : TITLES[view]}</h1>{view === "home" && <p className="text-sm text-slate-500 dark:text-slate-400">Welcome back, {name.split(" ")[0] || "there"}</p>}</div>
+          {state === "ready" && drive && !drive.connected && (
+            <div className="mb-4 flex items-start gap-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-900 ring-1 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-100 dark:ring-rose-900">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Google Drive is disconnected</p>
+                <p>New entries are saved in the app, but not backed up to Drive. Sign out and sign in again to fix this.</p>
+              </div>
+              <form action={signOutAction}><button className="shrink-0 rounded-lg bg-rose-600 px-3 py-2 font-semibold text-white">Sign out</button></form>
+            </div>
+          )}
           {body}
         </div>
       </div>
+      {restoreAsk && (
+        <Modal>
+          <h3 className="text-lg font-bold">Restore from backup?</h3>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            This adds entries from your Drive backup that are missing in the app. Entries that are already here are not changed or deleted. Use this only if data was lost.
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <button onClick={() => setRestoreAsk(null)} disabled={busy === "restore"} className={C.btn2}>Cancel</button>
+            <button onClick={doRestore} disabled={busy === "restore"} className={C.btn}>{busy === "restore" && <Spinner />}Restore</button>
+          </div>
+        </Modal>
+      )}
       {confirmId && (
         <Modal>
           <h3 className="text-lg font-bold">Delete this entry?</h3>

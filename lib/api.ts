@@ -22,7 +22,7 @@ export const peopleApi = {
   rename: (from: string, to: string) => call<{ changed: number }>("/api/people/rename", { method: "POST", body: JSON.stringify({ from, to }) }),
 };
 
-export type DriveStatus = { connected: boolean; folderUrl: string; sheetUrl: string };
+export type DriveStatus = { connected: boolean; folderUrl: string; sheetUrl: string; backupAt: string };
 export const driveApi = {
   status: () => call<DriveStatus>("/api/drive/status"),
   sync: (id: string, action: "sync" | "trash") => call<Entry>(`/api/entries/${id}/sync`, { method: "POST", body: JSON.stringify({ action }) }),
@@ -30,4 +30,16 @@ export const driveApi = {
 
 export const healthApi = {
   get: () => call<{ lastPing: string | null }>("/api/health"),
+};
+
+async function callMessage<T>(url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  if (r.status === 401) throw new Error("Not signed in");
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok) throw new Error(j.error ?? "Request failed");
+  return j;
+}
+export const backupApi = {
+  save: () => callMessage<{ savedAt: string }>("/api/backup"),
+  restore: (which: "main" | "older") => callMessage<{ added: number; skipped: number }>("/api/backup/restore", { which }),
 };

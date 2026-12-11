@@ -12,7 +12,7 @@ export class GoogleError extends Error {
 
 type Doc = {
   userEmail: string; refreshToken?: string; accessToken?: string; expiresAt?: number;
-  rootId?: string; givenId?: string; receivedId?: string; sheetId?: string; sheetGid?: number;
+  rootId?: string; givenId?: string; receivedId?: string; sheetId?: string; sheetGid?: number; backupAt?: Date;
 };
 type Layout = { rootId: string; givenId: string; receivedId: string; sheetId: string; sheetGid: number };
 
@@ -37,7 +37,11 @@ async function accessToken(email: string): Promise<string> {
       refresh_token: t.refreshToken, grant_type: "refresh_token",
     }),
   });
-  if (!r.ok) throw new NotConnected("Google sign-in expired. Sign out and sign in again.");
+  if (!r.ok) {
+    // 400 or 401 means Google no longer accepts the saved login. Other errors are temporary.
+    if (r.status === 400 || r.status === 401) throw new NotConnected("Google sign-in expired. Sign out and sign in again.");
+    throw new Error("Could not reach Google. Try again in a moment.");
+  }
   const j = (await r.json()) as { access_token: string; expires_in: number };
   await col.updateOne({ userEmail: email }, { $set: { accessToken: j.access_token, expiresAt: Date.now() + j.expires_in * 1000 } });
   return j.access_token;
@@ -102,11 +106,11 @@ async function withLayout<T>(email: string, fn: (l: Layout) => Promise<T>): Prom
   }
 }
 
-function multipart(meta: unknown, pdf: Uint8Array) {
+function multipart(meta: unknown, bytes: Uint8Array, mime = "application/pdf") {
   const b = "gt" + Date.now();
-  const head = new TextEncoder().encode(`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/pdf\r\n\r\n`);
+  const head = new TextEncoder().encode(`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`);
   const tail = new TextEncoder().encode(`\r\n--${b}--`);
-  return { body: new Blob([new Uint8Array(head), new Uint8Array(pdf), new Uint8Array(tail)]), type: `multipart/related; boundary=${b}` };
+  return { body: new Blob([new Uint8Array(head), new Uint8Array(bytes), new Uint8Array(tail)]), type: `multipart/related; boundary=${b}` };
 }
 
 async function removeRows(email: string, l: Layout, entryId: string) {
@@ -164,9 +168,46 @@ export async function trashEntry(email: string, entryId: string, fileId?: string
 
 export async function driveStatus(email: string) {
   const t = await (await tokens()).findOne({ userEmail: email });
+  let connected = !!t?.refreshToken;
+  if (connected) {
+    try { await accessToken(email); } catch (e) { if (e instanceof NotConnected) connected = false; }
+  }
   return {
-    connected: !!t?.refreshToken,
+    connected,
+    backupAt: t?.backupAt ? new Date(t.backupAt).toISOString() : "",
     folderUrl: t?.rootId ? `https://drive.google.com/drive/folders/${t.rootId}` : "",
     sheetUrl: t?.sheetId ? `https://docs.google.com/spreadsheets/d/${t.sheetId}` : "",
   };
+}
+
+export const BACKUP_NAME = "give-and-take-backup.json";
+export const OLDER_NAME = "give-and-take-backup-before-drop.json";
+
+async function findInRoot(email: string, l: Layout, name: string) {
+  const q = `name='${name}' and '${l.rootId}' in parents and trashed=false`;
+  const r = await json<{ files: { id: string }[] }>(email, `${FILES}?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`);
+  return r.files[0]?.id ?? null;
+}
+
+// Reads a backup file from the Give and Take folder (null if it does not exist).
+export async function readBackupFile(email: string, name: string): Promise<string | null> {
+  return withLayout(email, async (l) => {
+    const id = await findInRoot(email, l, name);
+    return id ? (await call(email, `${FILES}/${id}?alt=media`)).text() : null;
+  });
+}
+
+// Creates or replaces a backup file in the Give and Take folder.
+export async function writeBackupFile(email: string, name: string, text: string): Promise<void> {
+  await withLayout(email, async (l) => {
+    const id = await findInRoot(email, l, name);
+    const bytes = new TextEncoder().encode(text);
+    if (id) {
+      const m = multipart({ name }, bytes, "application/json");
+      await json(email, `${UPLOAD}/${id}?uploadType=multipart&fields=id`, { method: "PATCH", headers: { "Content-Type": m.type }, body: m.body });
+    } else {
+      const m = multipart({ name, parents: [l.rootId], mimeType: "application/json" }, bytes, "application/json");
+      await json(email, `${UPLOAD}?uploadType=multipart&fields=id`, { method: "POST", headers: { "Content-Type": m.type }, body: m.body });
+    }
+  });
 }
