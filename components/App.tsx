@@ -28,6 +28,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
   const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [lastPing, setLastPing] = useState<string | null>(null);
   const [restoreAsk, setRestoreAsk] = useState<"main" | "older" | null>(null);
+  const [emptyAsk, setEmptyAsk] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [view, setView] = useState<View>("home");
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -196,6 +197,16 @@ export default function App({ email, name, signOutAction }: { email: string; nam
     } finally { setBusy(""); }
   }
 
+  async function doEmptyTrash() {
+    setBusy("empty");
+    try {
+      await api.emptyTrash();
+      setTrash([]); setEmptyAsk(false);
+      backupSoon();
+      toast("Trash emptied", "delete");
+    } catch (err) { fail(err); } finally { setBusy(""); }
+  }
+
   const receipt = current ? (
     <Receipt entry={current} busy={busy} syncing={syncing.includes(current.id)} onSync={() => driveSync(current.id)}
       onEdit={() => { setEditing(current); setView("add"); window.scrollTo(0, 0); }} onDelete={() => setConfirmId(current.id)} onPaid={togglePaid} />
@@ -272,6 +283,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
             <button onClick={() => restore(x.id)} className={`${C.btn2} !px-3 !py-2 text-sm`}>Restore</button>
           </div>
         )) : <Empty title="Trash is empty" text="Nothing to restore." />}
+        {trash.length > 0 && <button onClick={() => setEmptyAsk(true)} className={`${C.btn2} mt-3 w-full text-rose-600 dark:text-rose-400`}>Empty trash now</button>}
       </section>
     </div>
   );
@@ -306,6 +318,18 @@ export default function App({ email, name, signOutAction }: { email: string; nam
           {body}
         </div>
       </div>
+      {emptyAsk && (
+        <Modal>
+          <h3 className="text-lg font-bold">Empty the trash?</h3>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {trash.length} {trash.length === 1 ? "entry" : "entries"} will be deleted for good. You cannot undo this. (Their receipts are already in your Google Drive trash.)
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <button onClick={() => setEmptyAsk(false)} disabled={busy === "empty"} className={C.btn2}>Cancel</button>
+            <button onClick={doEmptyTrash} disabled={busy === "empty"} className={C.btnR}>{busy === "empty" && <Spinner />}Delete for good</button>
+          </div>
+        </Modal>
+      )}
       {restoreAsk && (
         <Modal>
           <h3 className="text-lg font-bold">Restore from backup?</h3>

@@ -14,6 +14,7 @@ export const api = {
   setPaid: (id: string, paid: boolean) => call<Entry>(`/api/entries/${id}`, { method: "PUT", body: JSON.stringify({ paid }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/entries/${id}`, { method: "DELETE" }),
   restore: (id: string) => call<Entry>(`/api/entries/${id}/restore`, { method: "POST" }),
+  emptyTrash: () => call<{ deleted: number }>("/api/entries/trash", { method: "DELETE" }),
 };
 
 export const peopleApi = {
