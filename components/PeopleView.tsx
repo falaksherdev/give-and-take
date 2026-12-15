@@ -1,8 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Row } from "@/lib/types";
-import { buildPeople, eventTotals, fmt, GROUPS, norm, rs, today } from "@/lib/utils";
+import { buildPeople, eventTotals, fmt, GROUPS, norm, rs, slug, today } from "@/lib/utils";
 import { C, Empty, GET, GIVE, LINK, Modal, seg, Spinner, WARN } from "./ui";
+import PdfButton from "./PdfButton";
+import YearsView from "./YearsView";
 
 export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRename }: {
   rows: Row[];
@@ -12,7 +14,7 @@ export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRena
   onGroup: (key: string, group: string) => void;
   onRename: (from: string, to: string) => Promise<boolean>;
 }) {
-  const [tab, setTab] = useState<"people" | "events">("people");
+  const [tab, setTab] = useState<"people" | "events" | "years">("people");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [ren, setRen] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRena
             <button key={g} onClick={() => onGroup(p.key, grp === g ? "" : g)} className={`rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-slate-300 dark:ring-slate-600 ${grp === g ? "bg-brand-700 text-white ring-0" : ""}`}>{g}</button>
           ))}
         </div>
-        <a href={`/api/people/statement?name=${encodeURIComponent(p.name)}`} className={`${C.btn2} w-full`}>Download statement (PDF)</a>
+        <PdfButton url={`/api/people/statement?name=${encodeURIComponent(p.name)}`} filename={`statement_${slug(p.name) || "person"}.pdf`} label="Download statement (PDF)" className={`${C.btn2} w-full`} version={`${p.g}-${p.r}-${p.rows.length}`} />
         <h3 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Everything with {p.name}</h3>
         {p.rows.map((x) => line(x, x.type === "given" ? GIVE : GET, x.type === "given" ? "You gave" : "You received", [x.forWho && `For: ${x.forWho}`, x.item && `Item: ${x.item}`].filter(Boolean).join(" · ") || undefined))}
         {loans.length > 0 && (
@@ -90,11 +92,12 @@ export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRena
   const list = people.filter((x) => x.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
         <button onClick={() => setTab("people")} className={seg(tab === "people", false)}>People</button>
         <button onClick={() => setTab("events")} className={seg(tab === "events", false)}>Events</button>
+        <button onClick={() => setTab("years")} className={seg(tab === "years", false)}>Years</button>
       </div>
-      {tab === "events" ? (
+      {tab === "years" ? <YearsView rows={rows} /> : tab === "events" ? (
         <div className={C.card}>
           {events.length ? events.map((o) => (
             <div key={o.name} className="flex items-center justify-between gap-3 border-t border-slate-100 py-3 first:border-0 dark:border-slate-800">

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Entry } from "@/lib/types";
 import { fmt, rs, slug } from "@/lib/utils";
+import PdfButton from "./PdfButton";
 import { C, GET, Spinner, WARN } from "./ui";
 
 const Line = ({ a, b }: { a: ReactNode; b: ReactNode }) => (
@@ -53,7 +54,7 @@ export default function Receipt({ entry, onEdit, onDelete, onPaid, onSync, busy,
         </div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <a href={`/api/entries/${entry.id}/pdf`} className={C.btn}>Save PDF</a>
+        <PdfButton url={`/api/entries/${entry.id}/pdf`} filename={file} label="Save PDF" className={C.btn} version={JSON.stringify([entry.type, entry.event, entry.title, entry.date, entry.item, entry.note, entry.people, entry.paid])} />
         <button onClick={onSync} disabled={syncing} className={C.btn2}>
           {syncing && <Spinner />}{entry.sync === "synced" ? "Sync again" : "Save to Drive"}
         </button>
