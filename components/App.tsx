@@ -7,11 +7,12 @@ import FormView from "./FormView";
 import HistoryView from "./HistoryView";
 import HomeView from "./HomeView";
 import PeopleView from "./PeopleView";
+import StatementView from "./StatementView";
 import Receipt from "./Receipt";
 import { C, Empty, Icon, LINK, Modal, Spinner, ToastList, type Toast, type ToastKind } from "./ui";
 
-type View = "home" | "add" | "people" | "history" | "receipt" | "more";
-const TITLES: Record<View, string> = { home: "Home", add: "New entry", people: "People", history: "History", receipt: "Receipt", more: "More" };
+type View = "home" | "add" | "people" | "history" | "receipt" | "more" | "statement";
+const TITLES: Record<View, string> = { home: "Home", add: "New entry", people: "People", history: "History", receipt: "Receipt", more: "More", statement: "Statement" };
 const NAV: [View, string, string][] = [
   ["home", "Home", "M3 11l9-8 9 8M5 10v10h14V10"],
   ["add", "Add", "M12 5v14M5 12h14"],
@@ -225,6 +226,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
   else if (view === "receipt") body = receipt ? (
     <><button onClick={() => go("history")} className={`mb-3 text-sm font-semibold ${LINK}`}>← Back to history</button><div className="max-w-sm">{receipt}</div></>
   ) : <Empty title="No receipt selected" text="Open History and pick an entry." />;
+  else if (view === "statement") body = <StatementView rows={rows} onBack={() => go("more")} />;
   else if (view === "people") body = <PeopleView rows={rows} groups={groups} busy={busy === "rename"} onOpen={open} onGroup={setGroup} onRename={rename} />;
   else body = (
     <div className="space-y-4 lg:max-w-xl">
@@ -250,6 +252,11 @@ export default function App({ email, name, signOutAction }: { email: string; nam
             {drive.sheetUrl && <a href={drive.sheetUrl} target="_blank" rel="noreferrer" className={C.btn2}>Open Sheet</a>}
           </div>
         )}
+      </section>
+      <section className={C.card}>
+        <h2 className="font-bold">Statement</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Choose a start and end date to see what you gave and received with everyone in that time, then download it as one PDF.</p>
+        <button onClick={() => go("statement")} className={`${C.btn} mt-3 w-full`}>Open statement</button>
       </section>
       <section className={C.card}>
         <h2 className="font-bold">Backup</h2>
@@ -294,7 +301,7 @@ export default function App({ email, name, signOutAction }: { email: string; nam
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 lg:inset-y-0 lg:right-auto lg:w-60 lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:p-4">
         <div className="mb-5 hidden items-center gap-3 px-4 pt-2 lg:flex"><span className="grid h-9 w-9 place-items-center rounded-lg bg-brand-800 text-sm font-bold text-white">G</span><span className="text-lg font-bold tracking-tight">Give and Take</span></div>
         {NAV.map(([v, label, d]) => {
-          const on = v === (view === "receipt" ? "history" : view);
+          const on = v === (view === "receipt" ? "history" : view === "statement" ? "more" : view);
           return (
             <button key={v} onClick={() => go(v)} aria-current={on ? "page" : undefined}
               className={`flex flex-1 flex-col items-center gap-1 py-2 text-xs font-semibold lg:flex-none lg:flex-row lg:gap-3 lg:rounded-xl lg:px-4 lg:py-3 lg:text-base ${on ? "text-brand-700 dark:text-brand-300 lg:bg-brand-50 lg:dark:bg-brand-900/40" : "text-slate-500 dark:text-slate-400"}`}>

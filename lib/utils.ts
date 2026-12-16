@@ -141,3 +141,22 @@ export function suggestNames(query: string, names: string[]) {
   });
   return { exact, matches, similar };
 }
+
+export type RangePerson = { key: string; name: string; g: number; r: number; rows: Row[] };
+export type RangeSummary = { people: RangePerson[]; g: number; r: number; events: number };
+
+// Everyone you gave to or received from between two dates (gifts only: no loans, nothing in the future).
+export function rangeSummary(rows: Row[], from: string, to: string, asOf: string): RangeSummary {
+  const part = rows.filter((x) => x.event !== "Loan" && x.date <= asOf && x.date >= from && x.date <= to);
+  const m = new Map<string, RangePerson>();
+  part.forEach((x) => {
+    const k = norm(x.name);
+    const p = m.get(k) ?? { key: k, name: x.name.trim().replace(/\s+/g, " "), g: 0, r: 0, rows: [] };
+    if (x.type === "given") p.g += x.amount;
+    else p.r += x.amount;
+    p.rows.push(x);
+    m.set(k, p);
+  });
+  const people = Array.from(m.values()).sort((a, b) => a.name.localeCompare(b.name));
+  return { people, g: people.reduce((s, p) => s + p.g, 0), r: people.reduce((s, p) => s + p.r, 0), events: new Set(part.map((x) => x.id)).size };
+}

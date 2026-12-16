@@ -65,7 +65,7 @@ export default function PeopleView({ rows, groups, busy, onOpen, onGroup, onRena
             <button key={g} onClick={() => onGroup(p.key, grp === g ? "" : g)} className={`rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-slate-300 dark:ring-slate-600 ${grp === g ? "bg-brand-700 text-white ring-0" : ""}`}>{g}</button>
           ))}
         </div>
-        <PdfButton url={`/api/people/statement?name=${encodeURIComponent(p.name)}`} filename={`statement_${slug(p.name) || "person"}.pdf`} label="Download statement (PDF)" className={`${C.btn2} w-full`} version={`${p.g}-${p.r}-${p.rows.length}`} />
+        <PdfButton url={`/api/people/statement?name=${encodeURIComponent(p.name)}&asof=${today()}`} filename={`statement_${slug(p.name) || "person"}.pdf`} label="Download statement (PDF)" className={`${C.btn2} w-full`} version={`${p.g}-${p.r}-${p.rows.length}`} />
         <h3 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Everything with {p.name}</h3>
         {p.rows.map((x) => line(x, x.type === "given" ? GIVE : GET, x.type === "given" ? "You gave" : "You received", [x.forWho && `For: ${x.forWho}`, x.item && `Item: ${x.item}`].filter(Boolean).join(" · ") || undefined))}
         {loans.length > 0 && (

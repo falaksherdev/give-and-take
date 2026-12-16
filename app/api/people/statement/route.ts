@@ -21,7 +21,8 @@ export async function GET(req: Request) {
     }
   }
   if (!rows.length) return Response.json({ error: "Not found" }, { status: 404 });
-  const pdf = await buildStatement(shown, rows);
+  const asof = new URL(req.url).searchParams.get("asof") ?? "";
+  const pdf = await buildStatement(shown, rows, /^\d{4}-\d{2}-\d{2}$/.test(asof) ? asof : undefined);
   return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
     headers: { "Content-Disposition": `attachment; filename="statement_${slug(shown) || "person"}.pdf"` },
   });
