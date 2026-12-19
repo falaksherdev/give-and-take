@@ -2,8 +2,13 @@
 import { useEffect, useState } from "react";
 import { Spinner } from "./ui";
 
-// Saves a PDF. On a phone it opens the share sheet (Save to Files, WhatsApp, Print...).
-// On a computer it downloads the file. (Phone browsers just open PDFs and hide the save option.)
+// Saves a PDF. On a phone or tablet it opens the share sheet (Save to Files, WhatsApp, Print...),
+// because phone browsers just open PDFs and hide the save option.
+// On a laptop or desktop it always downloads the file straight away (some laptop browsers have a
+// share dialog too, but a download is what you want there).
+const phoneShare = () =>
+  typeof window !== "undefined" && typeof navigator.canShare === "function" && window.matchMedia("(pointer: coarse)").matches;
+
 export default function PdfButton({ url, filename, label, className, prefetch = true, version = "" }: {
   url: string; filename: string; label: string; className: string; prefetch?: boolean; version?: string;
 }) {
@@ -11,7 +16,7 @@ export default function PdfButton({ url, filename, label, className, prefetch = 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [again, setAgain] = useState(false);
-  const canShare = typeof navigator !== "undefined" && typeof navigator.canShare === "function";
+  const [saved, setSaved] = useState(false);
 
   async function load(): Promise<Blob> {
     const r = await fetch(url);
@@ -22,7 +27,7 @@ export default function PdfButton({ url, filename, label, className, prefetch = 
   // Get the PDF ready before the tap, because phones only allow sharing right after a tap.
   useEffect(() => {
     setBlob(null); setAgain(false); setMsg("");
-    if (!prefetch || !canShare) return;
+    if (!prefetch || !phoneShare()) return;
     let live = true;
     load().then((b) => { if (live) setBlob(b); }).catch(() => undefined);
     return () => { live = false; };
@@ -42,7 +47,7 @@ export default function PdfButton({ url, filename, label, className, prefetch = 
       setBusy(false);
     }
     const file = new File([b], filename, { type: "application/pdf" });
-    if (canShare && navigator.canShare({ files: [file] })) {
+    if (phoneShare() && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: filename });
         setAgain(false);
@@ -59,11 +64,13 @@ export default function PdfButton({ url, filename, label, className, prefetch = 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3500);
   }
 
   return (
     <button onClick={save} disabled={busy} className={className}>
-      {busy && <Spinner />}{msg || (again ? "Tap again to save" : label)}
+      {busy && <Spinner />}{msg || (again ? "Tap again to save" : saved ? "Downloaded ✓" : label)}
     </button>
   );
 }

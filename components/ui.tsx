@@ -142,7 +142,7 @@ export function EventDropdown({ value, options, onChange }: { value: string; opt
 }
 
 const p2 = (x: number) => String(x).padStart(2, "0");
-export function DatePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function DatePicker({ value, onChange, align = "left" }: { value: string; onChange: (v: string) => void; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ y: +value.slice(0, 4), m: +value.slice(5, 7) - 1 });
   const ref = useRef<HTMLDivElement>(null);
@@ -155,7 +155,7 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
     setView({ y: d.getFullYear(), m: d.getMonth() });
   };
   const nb = (label: string, aria: string, dy: number, dm: number) => (
-    <button type="button" aria-label={aria} onClick={() => move(dy, dm)} className={`grid h-9 w-9 place-items-center rounded-lg ${HOV}`}>{label}</button>
+    <button type="button" aria-label={aria} onClick={() => move(dy, dm)} className={`grid h-9 w-9 place-items-center rounded-lg max-[340px]:h-8 max-[340px]:w-8 ${HOV}`}>{label}</button>
   );
   const t = today();
   return (
@@ -169,10 +169,10 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
         <Icon d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" className="h-5 w-5 text-slate-400" />
       </button>
       {open && (
-        <div className="absolute z-20 mt-2 w-full max-w-xs rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+        <div className={`absolute z-20 mt-2 w-[300px] max-w-[calc(100vw-3rem)] ${align === "right" ? "right-0" : "left-0"} rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700`}>
           <div className="mb-2 flex items-center justify-between">
             {nb("«", "Previous year", -1, 0)}{nb("‹", "Previous month", 0, -1)}
-            <span className="flex-1 text-center text-sm font-bold">{new Date(y, m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
+            <span className="min-w-0 flex-1 whitespace-nowrap text-center text-sm font-bold">{new Date(y, m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
             {nb("›", "Next month", 0, 1)}{nb("»", "Next year", 1, 0)}
           </div>
           <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-500">

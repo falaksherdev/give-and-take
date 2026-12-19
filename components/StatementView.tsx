@@ -44,8 +44,8 @@ export default function StatementView({ rows, onBack }: { rows: Row[]; onBack: (
           {preset("All time", earliest, t)}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div><label className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">From</label><DatePicker value={from} onChange={setFrom} /></div>
-          <div><label className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">To</label><DatePicker value={to} onChange={setTo} /></div>
+          <div><label className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">From</label><DatePicker value={from} onChange={setFrom} align="left" /></div>
+          <div><label className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">To</label><DatePicker value={to} onChange={setTo} align="right" /></div>
         </div>
         {bad && <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">The start date must be before the end date.</p>}
       </section>
