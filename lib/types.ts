@@ -1,5 +1,11 @@
 export type EntryType = "given" | "received";
-export type Person = { name: string; amount: number; forWho?: string };
+export type Person = {
+  name: string;
+  amount: number;
+  forWho?: string;
+  item?: string;
+  itemValue?: number;
+};
 export type EntryInput = {
   type: EntryType;
   event: string;
@@ -33,4 +39,6 @@ export type Row = {
   name: string;
   forWho: string;
   amount: number;
+  cash: number;
+  detail: string;
 };

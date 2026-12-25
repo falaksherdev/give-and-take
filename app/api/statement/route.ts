@@ -15,11 +15,25 @@ export async function GET(req: Request) {
   const to = q.get("to") ?? "";
   const asof = q.get("asof") ?? "";
   if (!DATE.test(from) || !DATE.test(to) || from > to) return badRequest();
-  const docs = await (await getDb()).collection("entries").find({ userEmail: email, deletedAt: null }).toArray();
+  const docs = await (await getDb())
+    .collection("entries")
+    .find({ userEmail: email, deletedAt: null })
+    .toArray();
   const prepared = DATE.test(asof) ? asof : today();
   const summary = rangeSummary(toRows(docs.map(toEntry)), from, to, prepared);
-  const pdf = await buildRangeStatement(from, to, summary, q.get("details") !== "0", prepared);
-  return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
-    headers: { "Content-Disposition": `attachment; filename="statement_${from}_to_${to}.pdf"` },
-  });
+  const pdf = await buildRangeStatement(
+    from,
+    to,
+    summary,
+    q.get("details") !== "0",
+    prepared,
+  );
+  return new Response(
+    new Blob([new Uint8Array(pdf)], { type: "application/pdf" }),
+    {
+      headers: {
+        "Content-Disposition": `attachment; filename="statement_${from}_to_${to}.pdf"`,
+      },
+    },
+  );
 }

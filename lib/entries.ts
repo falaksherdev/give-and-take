@@ -1,7 +1,8 @@
 import { ObjectId, type Document, type WithId } from "mongodb";
 import type { Entry, EntryInput } from "./types";
 
-const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const str = (v: unknown, max: number) =>
+  typeof v === "string" ? v.trim().slice(0, max) : "";
 
 // Checks and cleans what the browser sends. Returns null if it is not valid.
 export function parseInput(body: unknown): EntryInput | null {
@@ -17,12 +18,28 @@ export function parseInput(body: unknown): EntryInput | null {
     .map((p) => {
       const q = (p ?? {}) as Record<string, unknown>;
       const amount = Number(q.amount);
-      return { name: str(q.name, 60), forWho: str(q.forWho, 40), amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0 };
+      const value = Number(q.itemValue);
+      return {
+        name: str(q.name, 60),
+        forWho: str(q.forWho, 40),
+        amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0,
+        item: str(q.item, 60),
+        itemValue: Number.isFinite(value) && value > 0 ? Math.round(value) : 0,
+      };
     })
     .filter((p) => p.name);
   const item = str(o.item, 80);
-  if (!people.length || (!item && !people.some((p) => p.amount > 0))) return null;
-  return { type: o.type, event, title: str(o.title, 40), date, item, note: str(o.note, 200), people };
+  if (!people.length || (!item && !people.some((p) => p.amount > 0 || p.item)))
+    return null;
+  return {
+    type: o.type,
+    event,
+    title: str(o.title, 40),
+    date,
+    item,
+    note: str(o.note, 200),
+    people,
+  };
 }
 
 export function toEntry(d: WithId<Document>): Entry {
