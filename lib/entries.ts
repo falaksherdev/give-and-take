@@ -1,6 +1,6 @@
 import { ObjectId, type Document, type WithId } from "mongodb";
-import type { Entry, EntryInput } from "./types";
-
+import type { Entry, EntryInput, Gift } from "./types";
+import { giftsOf } from "./utils";
 const str = (v: unknown, max: number) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
 
@@ -18,18 +18,34 @@ export function parseInput(body: unknown): EntryInput | null {
     .map((p) => {
       const q = (p ?? {}) as Record<string, unknown>;
       const amount = Number(q.amount);
-      const value = Number(q.itemValue);
+      const gifts: Gift[] = [];
+      const add = (item: string, v: unknown) => {
+        const n = Number(v);
+        if (item)
+          gifts.push({
+            item,
+            value: Number.isFinite(n) && n > 0 ? Math.round(n) : 0,
+          });
+      };
+      if (Array.isArray(q.gifts))
+        q.gifts.slice(0, 30).forEach((x) => {
+          const o = (x ?? {}) as Record<string, unknown>;
+          add(str(o.item, 60), o.value);
+        });
+      else add(str(q.item, 60), q.itemValue); // older entries and backups stored one item
       return {
         name: str(q.name, 60),
         forWho: str(q.forWho, 40),
         amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0,
-        item: str(q.item, 60),
-        itemValue: Number.isFinite(value) && value > 0 ? Math.round(value) : 0,
+        gifts,
       };
     })
     .filter((p) => p.name);
   const item = str(o.item, 80);
-  if (!people.length || (!item && !people.some((p) => p.amount > 0 || p.item)))
+  if (
+    !people.length ||
+    (!item && !people.some((p) => p.amount > 0 || p.gifts.length))
+  )
     return null;
   return {
     type: o.type,
@@ -51,7 +67,21 @@ export function toEntry(d: WithId<Document>): Entry {
     date: d.date,
     item: d.item ?? "",
     note: d.note ?? "",
-    people: d.people,
+    people: (
+      d.people as {
+        name: string;
+        amount?: number;
+        forWho?: string;
+        gifts?: Gift[];
+        item?: string;
+        itemValue?: number;
+      }[]
+    ).map((p) => ({
+      name: p.name,
+      amount: p.amount ?? 0,
+      forWho: p.forWho ?? "",
+      gifts: giftsOf(p),
+    })),
     paid: !!d.paid,
     deletedAt: d.deletedAt ? new Date(d.deletedAt).toISOString() : null,
     sync: d.sync === "synced" || d.sync === "failed" ? d.sync : "pending",

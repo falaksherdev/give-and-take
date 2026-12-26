@@ -1,5 +1,4 @@
-import type { Entry, Person, Row } from "./types";
-
+import type { Entry, Gift, Person, Row } from "./types";
 export const EVENTS = [
   "Wedding",
   "Engagement",
@@ -31,16 +30,26 @@ export const slug = (s: string) =>
 // Two names are the same person if they match after removing extra spaces and ignoring capital letters.
 export const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-// What a person gave or received: cash plus the value of the item, if you noted a value.
-export const personTotal = (p: Person) => p.amount + (p.itemValue ?? 0);
-// A short line about the item, such as "Rs 1,000 cash + Suit" or "Suit (worth Rs 3,000)".
+// The gifts of a person. Older entries stored a single item, so that is read too.
+type OldGifts = { gifts?: Gift[]; item?: string; itemValue?: number };
+export function giftsOf(p: OldGifts): Gift[] {
+  if (Array.isArray(p.gifts)) return p.gifts.filter((g) => g && g.item);
+  return p.item ? [{ item: p.item, value: p.itemValue || 0 }] : [];
+}
+// What a person gave or received: cash plus the value of the gifts you noted a value for.
+export const personTotal = (p: Person) =>
+  p.amount + giftsOf(p).reduce((s, g) => s + (g.value ?? 0), 0);
+// One line for each gift, such as "Papa ka suit" or "Gold ring (worth Rs 60,000)".
+export const giftLines = (p: Person) =>
+  giftsOf(p).map((g) =>
+    g.value ? `${g.item} (worth ${rs(g.value)})` : g.item,
+  );
+// One short line, such as "Rs 2,000 cash + Papa ka suit + Falak ka suit". Empty when there are no gifts.
 export function giftDetail(p: Person): string {
-  const item = (p.item ?? "").trim();
-  if (!item) return "";
-  const worth = p.itemValue ? ` (worth ${rs(p.itemValue)})` : "";
-  return p.amount > 0
-    ? `${rs(p.amount)} cash + ${item}${worth}`
-    : `${item}${worth}`;
+  const l = giftLines(p);
+  return l.length
+    ? [...(p.amount > 0 ? [`${rs(p.amount)} cash`] : []), ...l].join(" + ")
+    : "";
 }
 
 export function toRows(entries: Entry[]): Row[] {

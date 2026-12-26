@@ -2,7 +2,8 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { Entry } from "./types";
 import {
   fmt,
-  giftDetail,
+  giftLines,
+  giftsOf,
   personTotal,
   rs,
   today,
@@ -42,8 +43,9 @@ type Cell = {
   size?: number;
   color?: RGB;
   sub?: string;
+  subs?: string[];
+  subSize?: number;
 };
-
 // A small page-layout helper: wrapped text, measured columns, rows that never split across pages.
 async function makeDoc(
   size: [number, number],
@@ -144,20 +146,24 @@ async function makeDoc(
     const prepared = cells.map((c) => {
       const col = cols[c.col];
       const size = c.size ?? 9;
+      const ss = c.subSize ?? 7.5;
       const lines = wrap(c.text, size, c.bold, col.w);
-      const subLines = c.sub ? wrap(c.sub, 7.5, false, col.w) : [];
+      const subLines = (c.subs ?? (c.sub ? [c.sub] : [])).flatMap((t) =>
+        wrap(t, ss, false, col.w),
+      );
       return {
         c,
         col,
         size,
+        ss,
         lines,
         subLines,
-        h: lines.length * size * 1.3 + subLines.length * 7.5 * 1.3,
+        h: lines.length * size * 1.3 + subLines.length * ss * 1.3,
       };
     });
     const h = Math.max(...prepared.map((p) => p.h)) + 9;
     need(h);
-    prepared.forEach(({ c, col, size, lines, subLines }) => {
+    prepared.forEach(({ c, col, size, ss, lines, subLines }) => {
       let base = y - size;
       lines.forEach((l) => {
         if (col.align === "right")
@@ -165,12 +171,12 @@ async function makeDoc(
         else text(l, col.x, base, size, c.bold, c.color);
         base -= size * 1.3;
       });
-      let sb = y - lines.length * size * 1.3 - 5.5;
+      let sb = y - lines.length * size * 1.3 - ss * 0.73;
       subLines.forEach((l) => {
         if (col.align === "right")
-          textRight(l, col.x + col.w, sb, 7.5, false, C.mute);
-        else text(l, col.x, sb, 7.5, false, C.mute);
-        sb -= 7.5 * 1.3;
+          textRight(l, col.x + col.w, sb, ss, false, C.mute);
+        else text(l, col.x, sb, ss, false, C.mute);
+        sb -= ss * 1.3;
       });
     });
     y -= h;
@@ -339,25 +345,25 @@ export async function buildReceipt(e: Entry): Promise<Uint8Array> {
     { x: M, w: inner - aw - 14 },
     { x: W - M - aw, w: aw, align: "right" },
   ];
-  e.people.forEach((p, i) =>
+  e.people.forEach((p, i) => {
+    const subs = [
+      p.forWho ? `for ${p.forWho}` : "",
+      ...(giftsOf(p).length
+        ? [
+            ...(p.amount > 0 ? [`Cash: ${rs(p.amount)}`] : []),
+            ...giftLines(p).map((l) => `•  ${l}`),
+          ]
+        : []),
+    ].filter(Boolean);
     d.row(
       pc,
       [
-        {
-          col: 0,
-          text: p.name,
-          size: 10.5,
-          bold: true,
-          sub:
-            [p.forWho ? `for ${p.forWho}` : "", giftDetail(p)]
-              .filter(Boolean)
-              .join("  -  ") || undefined,
-        },
+        { col: 0, text: p.name, size: 10.5, bold: true, subs, subSize: 8.5 },
         { col: 1, text: amounts[i], size: 10.5, bold: true },
       ],
       { line: i < n - 1 },
-    ),
-  );
+    );
+  });
 
   if (e.item || e.event === "Loan") d.y -= 6;
   if (e.item) line("Item", e.item);

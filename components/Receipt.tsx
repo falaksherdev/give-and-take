@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import type { Entry } from "@/lib/types";
-import { fmt, giftDetail, personTotal, rs, slug } from "@/lib/utils";
+import { fmt, giftLines, personTotal, rs, slug } from "@/lib/utils";
 import PdfButton from "./PdfButton";
 import { C, GET, Spinner, WARN } from "./ui";
 
@@ -65,27 +65,33 @@ export default function Receipt({
         <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
           {g ? "Given to" : "Received from"} ({n} {n > 1 ? "people" : "person"})
         </p>
-        {entry.people.map((p, k) => (
-          <Line
-            key={k}
-            a={
-              <>
-                {p.name}
-                {p.forWho && (
-                  <span className="block text-xs text-slate-400">
-                    for {p.forWho}
-                  </span>
-                )}
-                {giftDetail(p) && (
-                  <span className="block text-xs text-slate-500">
-                    {giftDetail(p)}
-                  </span>
-                )}
-              </>
-            }
-            b={personTotal(p) ? rs(personTotal(p)) : "Gift"}
-          />
-        ))}
+        {entry.people.map((p, k) => {
+          const gl = giftLines(p);
+          return (
+            <div
+              key={k}
+              className="border-b border-dashed border-slate-200 py-2 text-sm last:border-0"
+            >
+              <div className="flex justify-between gap-4">
+                <span className="font-semibold">{p.name}</span>
+                <span className="font-semibold">
+                  {personTotal(p) ? rs(personTotal(p)) : "Gift"}
+                </span>
+              </div>
+              {p.forWho && (
+                <p className="text-xs text-slate-400">for {p.forWho}</p>
+              )}
+              {gl.length > 0 && (
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                  {p.amount > 0 && <li>Cash {rs(p.amount)}</li>}
+                  {gl.map((l, j) => (
+                    <li key={j}>• {l}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
         {entry.item && <Line a="Item" b={entry.item} />}
         {loan && (
           <Line

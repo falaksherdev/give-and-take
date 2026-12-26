@@ -1,10 +1,10 @@
 export type EntryType = "given" | "received";
+export type Gift = { item: string; value?: number };
 export type Person = {
   name: string;
   amount: number;
   forWho?: string;
-  item?: string;
-  itemValue?: number;
+  gifts?: Gift[];
 };
 export type EntryInput = {
   type: EntryType;
